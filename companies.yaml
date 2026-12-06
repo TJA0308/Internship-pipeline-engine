@@ -1,0 +1,34 @@
+# Company list is config, not code. Every slug below was checked against the
+# live public API (HTTP 200) on 2026-12-05. Add more as you find them:
+#   greenhouse: slug in boards.greenhouse.io/<slug>
+#   lever:      slug in jobs.lever.co/<slug>
+#   ashby:      slug in jobs.ashbyhq.com/<slug>
+companies:
+  # Greenhouse
+  - {name: Anthropic,  ats: greenhouse, slug: anthropic}
+  - {name: Stripe,     ats: greenhouse, slug: stripe}
+  - {name: Databricks, ats: greenhouse, slug: databricks}
+  - {name: Figma,      ats: greenhouse, slug: figma}
+  - {name: Discord,    ats: greenhouse, slug: discord}
+  - {name: Robinhood,  ats: greenhouse, slug: robinhood}
+  - {name: Coinbase,   ats: greenhouse, slug: coinbase}
+  - {name: Reddit,     ats: greenhouse, slug: reddit}
+  - {name: Scale AI,   ats: greenhouse, slug: scaleai}
+  - {name: Brex,       ats: greenhouse, slug: brex}
+  - {name: GitLab,     ats: greenhouse, slug: gitlab}
+  - {name: Cloudflare, ats: greenhouse, slug: cloudflare}
+  - {name: Vercel,     ats: greenhouse, slug: vercel}
+  - {name: Airbnb,     ats: greenhouse, slug: airbnb}
+  - {name: Duolingo,   ats: greenhouse, slug: duolingo}
+  # Lever
+  - {name: Palantir,   ats: lever, slug: palantir}
+  - {name: Spotify,    ats: lever, slug: spotify}
+  # Ashby
+  - {name: Linear,     ats: ashby, slug: linear}
+  - {name: Ramp,       ats: ashby, slug: ramp}
+  - {name: Notion,     ats: ashby, slug: notion}
+  - {name: OpenAI,     ats: ashby, slug: openai}
+  - {name: Vanta,      ats: ashby, slug: vanta}
+  - {name: Replit,     ats: ashby, slug: replit}
+  - {name: Supabase,   ats: ashby, slug: supabase}
+  - {name: Perplexity, ats: ashby, slug: perplexity}
