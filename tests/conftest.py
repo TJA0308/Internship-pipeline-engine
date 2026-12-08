@@ -11,8 +11,10 @@ from pipeline import db
 def pg_url():
     """A real Postgres. Locking and upsert bugs only show up against the real thing.
 
-    Uses TEST_DATABASE_URL if set (e.g. the docker-compose db), else starts a
-    throwaway container with testcontainers.
+    Uses TEST_DATABASE_URL if set, else starts a throwaway container with
+    testcontainers. The `conn` fixture wipes the schema before every test, so an
+    explicit URL must point at a database whose name contains "test"
+    (e.g. `pipeline_test`), never the dev database.
     """
     explicit = os.environ.get("TEST_DATABASE_URL")
     if explicit:
@@ -31,6 +33,14 @@ def pg_url():
 @pytest.fixture
 def conn(pg_url):
     c = db.connect(pg_url)
+    dbname = c.execute("SELECT current_database()").fetchone()[0]
+    if "test" not in dbname.lower():
+        c.close()
+        pytest.exit(
+            f"Refusing to wipe database {dbname!r}: tests drop the whole public schema. "
+            "Point TEST_DATABASE_URL at a database with 'test' in its name.",
+            returncode=2,
+        )
     c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
     db.migrate(c)
     yield c
