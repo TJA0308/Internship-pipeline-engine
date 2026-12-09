@@ -1,61 +1,82 @@
 # Internship Pipeline Engine
 
 A personal backend that fetches internship postings from public job-board APIs
-(Greenhouse, Lever, Ashby), dedupes them in Postgres, and (from Day 2) runs every
-step as a job on a Postgres-backed queue written from scratch.
+(Greenhouse, Lever, Ashby), dedupes them in Postgres, and runs every step as a job on a
+Postgres-backed queue written from scratch (`SELECT ... FOR UPDATE SKIP LOCKED`, leases,
+retries with backoff, a dead-letter state, a reaper for crashed workers).
 
 Public, keyless APIs only. No scraping, nothing behind a login.
 
 ## Status
 
-| Day | Scope | State |
-|---|---|---|
-| 1 | Schema, 3 adapters, idempotent upsert, `closed_at` | done |
-| 2–3 | Job queue: `SKIP LOCKED`, retries, dead-letter, reaper, fencing | next |
-| 4 | Chaos test + load test | |
-| 5 | Scheduler + daily Discord digest | |
-| 6 | Optional: LLM tagging, applied/skip CLI, reminders | |
-| 7 | Deploy, queue-health views, README numbers | |
+| Piece | State |
+|---|---|
+| Fetch, normalise, dedupe, `closed_at` (3 ATS adapters, 25 companies) | done |
+| Job queue (`pipeline/jobqueue.py`, `sql/002_jobs.sql`) | in progress |
+| Worker loop, fetch handler, fetch-all enqueuer | written, needs the queue |
+| Chaos test and load test (`bench/`) | written, needs the queue |
+| Scheduler and daily digest | next |
+| Reminders, optional LLM tagging | planned |
+| Deploy, queue-health views | planned |
 
-## Run it
+## Setup
 
-The virtualenv lives outside OneDrive so it doesn't sync thousands of files:
-`C:\Users\lenovo\venvs\internship-pipeline`.
+Needs Python 3.12+ and Docker.
 
 ```powershell
-docker compose up -d db                      # Postgres on localhost:5433
-$py = "C:\Users\lenovo\venvs\internship-pipeline\Scripts\python.exe"
-& $py -m pipeline.fetch                      # fetch all companies in companies.yaml
-& $py -m pipeline.fetch --only stripe        # one company
-& $py -m pytest -q                           # tests (needs Docker running)
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+docker compose up -d db          # Postgres on localhost:5433
 ```
+
+## Run
+
+```powershell
+python -m pipeline.fetch                 # one-off: fetch every company directly (no queue)
+
+python -m pipeline.enqueue_fetches       # enqueue one fetch job per company (idempotent per 6h bucket)
+python -m pipeline.worker                # run a worker; start several in separate terminals
+
+pytest -q                                # tests (starts a throwaway Postgres via Docker)
+python -m bench.chaos                    # kill workers at random, audit for lost/duplicated work
+python -m bench.load                     # 10,000 no-op jobs on 4 worker processes
+```
+
+`TEST_DATABASE_URL` can point the tests at an existing database, but only one whose name
+contains `test`: the tests drop the whole schema.
 
 Useful queries:
 
 ```sql
-SELECT company, count(*) FROM postings WHERE closed_at IS NULL GROUP BY 1 ORDER BY 2 DESC;
+SELECT status, count(*) FROM jobs GROUP BY 1;
 SELECT company, title, url FROM intern_postings ORDER BY first_seen DESC LIMIT 20;
 ```
 
-## Layout
+## How it fits together
 
 ```
-companies.yaml        company list (config, not code)
-sql/                  migrations, applied in filename order
-pipeline/sources/     one adapter per ATS: url(slug) + pure parse(slug, json)
-pipeline/store.py     the upsert and close-missing logic
-pipeline/fetch.py     entry point (becomes a queue job on Day 2)
-tests/                pytest against a real Postgres (testcontainers)
-DECISIONS.md          design notes, written before the code they describe
+companies.yaml --> enqueue_fetches --> [ jobs table ] <-- worker (claim / heartbeat / complete|fail)
+                                            ^                 |
+                                  reaper requeues             v
+                                  expired leases        handlers.fetch --> postings
 ```
+
+- `pipeline/sources/` one adapter per ATS: `url(slug)` and a pure `parse(slug, json)`.
+- `pipeline/store.py` the upsert and the close-missing logic.
+- `pipeline/jobqueue.py` the queue. At-least-once delivery; every handler is idempotent.
+- `pipeline/worker.py` poll loop, heartbeat thread, reaper, graceful shutdown.
+- `pipeline/handlers.py` what each job `kind` does.
+- `bench/` the chaos and load harnesses; results land in `bench/results/`.
+- `DECISIONS.md` design notes, written before the code they describe.
 
 ## Numbers
 
-Filled in only once measured. See the build plan for what to record.
+Filled in only once measured on the real queue.
 
 | Metric | Value |
 |---|---|
 | Companies tracked | 25 |
 | Postings ingested (first run, 2026-12-05) | 6,563 |
 | Jobs/sec on 4 workers | TBD |
-| Lost / duplicated effects under chaos | TBD |
+| p99 claim latency | TBD |
+| Worker kills survived / jobs lost | TBD |

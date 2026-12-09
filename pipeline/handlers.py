@@ -1,0 +1,55 @@
+"""Job handlers: the work the queue's `kind` column dispatches to.
+
+A handler is `(job, ctx) -> None`. Return normally = success. Raise = failure; the worker
+records the error and the queue decides retry-with-backoff or dead-letter.
+
+Every handler must be safe to run twice (the queue is at-least-once):
+  fetch  -> upserts on (source, external_id); closing is a function of "seen in this sync"
+  noop   -> does nothing
+Later: digest and reminder insert a UNIQUE row *before* sending.
+"""
+from __future__ import annotations
+
+import logging
+
+from .client import PoliteClient
+from .config import Company
+from .fetch import fetch_one
+from .worker import Context
+from .jobqueue import Job
+
+log = logging.getLogger("handlers")
+
+# One HTTP client per worker process, so the per-host politeness delay is shared by every
+# fetch job this process runs. (Across processes it is not shared: see enqueue_fetches.py.)
+_client: PoliteClient | None = None
+
+
+def _http() -> PoliteClient:
+    global _client
+    if _client is None:
+        _client = PoliteClient()
+    return _client
+
+
+def handle_fetch(job: Job, ctx: Context) -> None:
+    """payload: {"ats": "greenhouse", "slug": "stripe", "name": "Stripe"}"""
+    p = job.payload
+    company = Company(name=p.get("name", p["slug"]), ats=p["ats"], slug=p["slug"])
+    # Exceptions (HTTP errors, malformed payloads) are deliberately NOT caught here: raising
+    # is how a handler asks the queue for a retry. A wrong slug ends up dead-lettered.
+    stats = fetch_one(ctx.conn, _http(), company)
+    log.info(
+        "fetched %s/%s: +%d new, %d existing, %d closed",
+        company.ats, company.slug, stats.inserted, stats.existing, stats.closed,
+    )
+
+
+def handle_noop(job: Job, ctx: Context) -> None:
+    return None
+
+
+HANDLERS = {
+    "fetch": handle_fetch,
+    "noop": handle_noop,
+}
