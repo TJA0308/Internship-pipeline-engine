@@ -15,7 +15,7 @@ Public, keyless APIs only. No scraping, nothing behind a login.
 | Job queue (`pipeline/jobqueue.py`, `sql/002_jobs.sql`) | in progress |
 | Worker loop, fetch handler, fetch-all enqueuer | written, needs the queue |
 | Chaos test and load test (`bench/`) | written, needs the queue |
-| Scheduler and daily digest | next |
+| Scheduler and daily Discord digest | written, needs the queue |
 | Reminders, optional LLM tagging | planned |
 | Deploy, queue-health views | planned |
 
@@ -36,6 +36,11 @@ python -m pipeline.fetch                 # one-off: fetch every company directly
 
 python -m pipeline.enqueue_fetches       # enqueue one fetch job per company (idempotent per 6h bucket)
 python -m pipeline.worker                # run a worker; start several in separate terminals
+python -m pipeline.scheduler             # keeps fetches and the daily digest enqueued (idempotent)
+python -m pipeline.digest --hours 48     # preview the digest message; sends nothing
+
+# Discord digest: create a webhook in a channel, then
+$env:DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/..."   # before starting workers
 
 pytest -q                                # tests (starts a throwaway Postgres via Docker)
 python -m bench.chaos                    # kill workers at random, audit for lost/duplicated work
@@ -65,7 +70,9 @@ companies.yaml --> enqueue_fetches --> [ jobs table ] <-- worker (claim / heartb
 - `pipeline/store.py` the upsert and the close-missing logic.
 - `pipeline/jobqueue.py` the queue. At-least-once delivery; every handler is idempotent.
 - `pipeline/worker.py` poll loop, heartbeat thread, reaper, graceful shutdown.
-- `pipeline/handlers.py` what each job `kind` does.
+- `pipeline/handlers.py` what each job `kind` does (fetch, digest, noop).
+- `pipeline/scheduler.py` enqueues fetches and the digest using deterministic idempotency keys, so two schedulers are harmless.
+- `pipeline/digest.py` builds and sends the daily message; `UNIQUE (digest_date)` keeps it to one a day.
 - `bench/` the chaos and load harnesses; results land in `bench/results/`.
 - `DECISIONS.md` design notes, written before the code they describe.
 
