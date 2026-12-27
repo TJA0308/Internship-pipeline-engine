@@ -1,0 +1,31 @@
+{
+  "when": "2026-12-26T13:31:19+00:00",
+  "params": {
+    "jobs": 1000,
+    "workers": 4,
+    "lease_seconds": 3.0,
+    "kill_interval": [
+      0.3,
+      1.0
+    ],
+    "seed": null
+  },
+  "machine": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "cpus": 20,
+    "python": "3.13.6"
+  },
+  "seconds": 22.4,
+  "worker_kills": 29,
+  "jobs_done": 1000,
+  "jobs_dead": 0,
+  "jobs_lost": 0,
+  "jobs_unfinished": 0,
+  "jobs_retried_after_kill": 24,
+  "handler_executions": 1022,
+  "duplicate_executions": 22,
+  "side_effects_applied": 1000,
+  "job_runs_ok": 1000,
+  "timed_out": false,
+  "passed": true
+}

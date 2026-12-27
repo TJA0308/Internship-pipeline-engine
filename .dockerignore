@@ -1,0 +1,7 @@
+# Allow-list: only what the Dockerfile copies reaches the build, so .env never can.
+*
+!requirements-runtime.txt
+!pipeline/
+!sql/
+!companies.yaml
+**/__pycache__

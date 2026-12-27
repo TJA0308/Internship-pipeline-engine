@@ -1,0 +1,30 @@
+{
+  "when": "2026-12-26T13:31:38+00:00",
+  "params": {
+    "jobs": 10000,
+    "workers": 4
+  },
+  "machine": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "cpus": 20,
+    "python": "3.13.6"
+  },
+  "seconds": 11.83,
+  "jobs_per_second": 845.0,
+  "claim_latency_ms": {
+    "p50": 2.92,
+    "p95": 4.08,
+    "p99": 4.66,
+    "max": 34.72,
+    "mean": 2.89
+  },
+  "per_worker_jobs": {
+    "load-0": 2503,
+    "load-1": 2493,
+    "load-2": 2507,
+    "load-3": 2497
+  },
+  "jobs_done": 10000,
+  "job_runs_ok": 10000,
+  "passed": true
+}

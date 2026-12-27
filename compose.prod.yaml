@@ -1,0 +1,61 @@
+# The deployed stack. Local development uses docker-compose.yml instead.
+#   docker compose -f compose.prod.yaml up -d --build
+name: pipeline-prod
+
+x-app: &app
+  build: .
+  image: internship-pipeline
+  environment:
+    DATABASE_URL: postgresql://pipeline:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/pipeline
+    DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pipeline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: pipeline
+    # No published port: only the containers below can reach the database.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -h forces TCP, which the temporary server used during first-time init does not serve.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pipeline"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    logging: *logging
+
+  # Runs once and exits, so the schema is in place before anything else starts.
+  migrate:
+    <<: *app
+    command: ["python", "-m", "pipeline.db"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "pipeline.scheduler"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "pipeline.worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    # A worker exits if the database connection drops; this brings it back.
+    restart: unless-stopped
+    stop_grace_period: 60s   # time to finish the job in hand
+    deploy:
+      replicas: 2
+
+volumes:
+  pgdata:

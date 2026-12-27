@@ -12,12 +12,13 @@ Public, keyless APIs only. No scraping, nothing behind a login.
 | Piece | State |
 |---|---|
 | Fetch, normalise, dedupe, `closed_at` (3 ATS adapters, 25 companies) | done |
-| Job queue (`pipeline/jobqueue.py`, `sql/002_jobs.sql`) | in progress |
-| Worker loop, fetch handler, fetch-all enqueuer | written, needs the queue |
-| Chaos test and load test (`bench/`) | written, needs the queue |
-| Scheduler and daily Discord digest | written, needs the queue |
+| Job queue (`pipeline/jobqueue.py`, `sql/002_jobs.sql`) | done |
+| Worker loop, fetch handler, fetch-all enqueuer | done |
+| Chaos test and load test (`bench/`) | done, results below |
+| Scheduler and daily Discord digest | scheduler run on the real boards; Discord send not yet set up |
 | Reminders, optional LLM tagging | planned |
-| Deploy, queue-health views | planned |
+| Docker packaging for a server ([DEPLOY.md](DEPLOY.md)) | done, not yet deployed |
+| Queue-health views | planned |
 
 ## Setup
 
@@ -78,12 +79,14 @@ companies.yaml --> enqueue_fetches --> [ jobs table ] <-- worker (claim / heartb
 
 ## Numbers
 
-Filled in only once measured on the real queue.
+Measured 2026-12-26 on one 20-CPU Windows 11 laptop, Postgres 16 in Docker on the same host.
+The load test runs no-op jobs, so it measures the queue, not job work.
 
 | Metric | Value |
 |---|---|
 | Companies tracked | 25 |
 | Postings ingested (first run, 2026-12-05) | 6,563 |
-| Jobs/sec on 4 workers | TBD |
-| p99 claim latency | TBD |
-| Worker kills survived / jobs lost | TBD |
+| Jobs/sec, 10,000 no-op jobs on 4 workers | 845 |
+| p99 claim latency | 4.66 ms |
+| Chaos test, 1,000 jobs: worker kills / jobs lost | 29 / 0 |
+| Chaos test: duplicate executions / side effects applied | 22 / 1,000 |
