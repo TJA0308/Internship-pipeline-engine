@@ -1,5 +1,7 @@
 # Internship Pipeline Engine
 
+![tests](https://github.com/TJA0308/Internship-pipeline-engine/actions/workflows/tests.yml/badge.svg)
+
 A personal backend that fetches internship postings from public job-board APIs
 (Greenhouse, Lever, Ashby), dedupes them in Postgres, and runs every step as a job on a
 Postgres-backed queue written from scratch (`SELECT ... FOR UPDATE SKIP LOCKED`, leases,
