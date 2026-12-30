@@ -47,6 +47,19 @@ WHERE source = %s
   AND last_seen < now()
 """
 
+# An empty board is usually a glitch, so it closes nothing at first. One that stays empty
+# is real (a company that moved job systems, say), so rows unseen for this long are closed.
+STALE_AFTER_DAYS = 7
+
+CLOSE_STALE = """
+UPDATE postings
+SET closed_at = now()
+WHERE source = %s
+  AND company = %s
+  AND closed_at IS NULL
+  AND last_seen < now() - make_interval(days => %s)
+"""
+
 
 @dataclass
 class SyncStats:
@@ -87,6 +100,7 @@ def sync_company(conn: psycopg.Connection, source: str, company: str, postings: 
         if postings:
             stats.closed = conn.execute(CLOSE_MISSING, (source, company)).rowcount
         else:
-            # An empty board is more likely an API glitch than every job closing at once.
+            # Only long-unseen rows close; recent ones survive a glitch.
             stats.skipped_close = True
+            stats.closed = conn.execute(CLOSE_STALE, (source, company, STALE_AFTER_DAYS)).rowcount
     return stats

@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
             totals.inserted += stats.inserted
             totals.existing += stats.existing
             totals.closed += stats.closed
-            note = "  (empty board: close skipped)" if stats.skipped_close else ""
+            note = "  (empty board: only stale rows closed)" if stats.skipped_close else ""
             print(
                 f"[{company.ats:<10}] {company.slug:<12} "
                 f"+{stats.inserted:<4} new  {stats.existing:<4} existing  {stats.closed:<3} closed{note}"

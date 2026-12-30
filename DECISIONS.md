@@ -21,9 +21,10 @@ close run in one transaction: a crash halfway leaves the table as it was.
 **A failed fetch must never reach `sync_company`.** If it did, every posting would look
 closed. `fetch_one` lets the HTTP error propagate; on Day 2 that becomes a normal job retry.
 
-**An empty board does not close anything.** More likely an API glitch than every role closing
-at once. Trade-off: a company that genuinely closes all roles keeps stale open rows until it
-posts again. Acceptable for a personal tool.
+**An empty board closes only stale postings.** One empty response is more likely an API glitch
+than every role closing at once, so recent rows stay open. But Spotify's Lever board stayed
+empty for three weeks and left 110 postings showing as open. Rows unseen for 7 days now close
+on an empty fetch, and reopen if they come back.
 
 **Raw SQL, no ORM.** Every query here has to be explainable, and the Day 2 locking queries
 cannot be hidden behind an ORM.

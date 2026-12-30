@@ -82,6 +82,30 @@ def test_empty_board_does_not_close_everything(conn):
     assert count(conn, "closed_at IS NOT NULL") == 0
 
 
+def age(conn, days: int) -> None:
+    conn.execute("UPDATE postings SET last_seen = now() - make_interval(days => %s)", (days,))
+
+
+def test_board_that_stays_empty_eventually_closes_its_postings(conn):
+    sync_company(conn, "greenhouse", "acme", [make("1"), make("2")])
+    sync_company(conn, "greenhouse", "other", [make("9", company="other")])
+    age(conn, 8)
+
+    stats = sync_company(conn, "greenhouse", "acme", [])
+
+    assert stats.closed == 2
+    assert count(conn, "company = 'acme' AND closed_at IS NULL") == 0
+    assert count(conn, "company = 'other' AND closed_at IS NULL") == 1
+
+
+def test_recently_seen_postings_survive_an_empty_board(conn):
+    sync_company(conn, "greenhouse", "acme", [make("1")])
+    age(conn, 6)
+
+    assert sync_company(conn, "greenhouse", "acme", []).closed == 0
+    assert count(conn, "closed_at IS NULL") == 1
+
+
 def test_changed_content_updates_row_and_hash(conn):
     original = make("1")
     sync_company(conn, "greenhouse", "acme", [original])
