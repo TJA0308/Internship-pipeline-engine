@@ -1,98 +1,156 @@
 # Internship Pipeline Engine
 
 ![tests](https://github.com/TJA0308/Internship-pipeline-engine/actions/workflows/tests.yml/badge.svg)
+![python](https://img.shields.io/badge/python-3.12%2B-blue)
+![postgres](https://img.shields.io/badge/postgres-16-blue)
 
-A personal backend that fetches internship postings from public job-board APIs
-(Greenhouse, Lever, Ashby), dedupes them in Postgres, and runs every step as a job on a
-Postgres-backed queue written from scratch (`SELECT ... FOR UPDATE SKIP LOCKED`, leases,
-retries with backoff, a dead-letter state, a reaper for crashed workers).
+Watches 25 company job boards and emails you new tech internships with their apply links. Underneath is a
+job queue written from scratch on Postgres: `SELECT ... FOR UPDATE SKIP LOCKED`, leases and heartbeats,
+retries with backoff, a dead-letter state, and a reaper for crashed workers.
 
-Public, keyless APIs only. No scraping, nothing behind a login.
+**Contents:** [How it works](#how-it-works) · [Alerts](#alerts) · [Quick start](#quick-start) ·
+[Operating it](#operating-it) · [Results](#results) · [Limits](#limits)
 
-## Status
+## How it works
 
-| Piece | State |
+```mermaid
+flowchart LR
+    S[scheduler] -- enqueue --> Q[(jobs table)]
+    Q -- claim --> W[workers]
+    W -- fetch --> B[Greenhouse, Lever,<br>Ashby APIs]
+    W -- upsert --> P[(postings)]
+    W -- alert --> M[Email or Discord]
+```
+
+1. The **scheduler** enqueues one fetch per company per hour and one alert job every 10 minutes. Each job
+   has a deterministic key, so running two schedulers creates no duplicates.
+2. **Workers** claim jobs with `SKIP LOCKED` and hold a lease, extended by a heartbeat. If a worker dies,
+   the lease expires and another worker's reaper requeues the job.
+3. A **fetch** upserts on `(source, external_id)` and marks roles that left the board as closed. An empty
+   board closes only roles unseen for 7 days, so one bad response cannot close everything.
+4. An **alert** job sends matching roles not sent before.
+
+Delivery is **at-least-once**, and every handler is written to be safe to run twice.
+
+### Sources
+
+Public, keyless job-board APIs only. No scraping, nothing behind a login.
+
+| Board | Companies |
 |---|---|
-| Fetch, normalise, dedupe, `closed_at` (3 ATS adapters, 25 companies) | done |
-| Job queue (`pipeline/jobqueue.py`, `sql/002_jobs.sql`) | done |
-| Worker loop, fetch handler, fetch-all enqueuer | done |
-| Chaos test and load test (`bench/`) | done, results below |
-| Scheduler | run on the real boards |
-| Email or Discord alerts for new matching internships, optional daily Discord digest | built; no real message sent yet |
-| Reminders, optional LLM tagging | planned |
-| Docker packaging for a server ([DEPLOY.md](DEPLOY.md)) | done, not yet deployed |
-| Queue-health views | planned |
+| Greenhouse (15) | Anthropic, Stripe, Databricks, Figma, Discord, Robinhood, Coinbase, Reddit, Scale AI, Brex, GitLab, Cloudflare, Vercel, Airbnb, Duolingo |
+| Lever (2) | Palantir, Spotify |
+| Ashby (8) | Linear, Ramp, Notion, OpenAI, Vanta, Replit, Supabase, Perplexity |
 
-## Setup
+Companies are configuration: edit [`companies.yaml`](companies.yaml). Requests from each worker are limited
+to one per second per host.
+
+## Alerts
+
+An email looks like this (made-up entries):
+
+```text
+Subject: 2 new tech internships
+
+2 new tech internships
+- Example Co: Software Engineer Intern (New York) <https://example.com/apply/1>
+- Sample Labs: Machine Learning Intern (Remote) <https://example.com/apply/2>
+```
+
+- **Which roles:** titles that are internships and match [`profile.yaml`](profile.yaml).
+- **No repeats:** each posting is recorded as sent in the same transaction as the send. A crash between
+  sending and committing can repeat a message.
+- **No first-run flood:** what a company already lists when first fetched is not treated as news.
+- **Batching:** new matches are grouped into one message. There is at most one per 10-minute run, and
+  none when nothing is new. There is no daily cap.
+- **Timing:** usually within about an hour of a role appearing, while the scheduler and a worker are running.
+
+To browse instead of waiting, `python -m pipeline.alerts` lists every open match with its link, and
+`--days 2` narrows it to recent ones.
+
+## Quick start
 
 Needs Python 3.12+ and Docker.
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-docker compose up -d db          # Postgres on localhost:5433
+.venv\Scripts\Activate.ps1               # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+docker compose up -d db                  # Postgres on localhost:5433
+python -m pipeline.db                    # create or update the tables and views
 ```
 
-## Run
+Then, in separate terminals:
 
 ```powershell
-python -m pipeline.fetch                 # one-off: fetch every company directly (no queue)
-
-python -m pipeline.enqueue_fetches       # enqueue one fetch job per company (idempotent per hour)
-python -m pipeline.worker                # run a worker; start several in separate terminals
-python -m pipeline.scheduler             # keeps fetches and alerts enqueued (idempotent)
-python -m pipeline.alerts --days 2       # list new tech internships (filter: profile.yaml)
-
-# Alerts, within about an hour of a posting appearing: create a Discord webhook and put it in .env as DISCORD_WEBHOOK_URL,
-# then restart the workers
-# Or by email: set ALERT_EMAIL_FROM and ALERT_EMAIL_PASSWORD in .env (see .env.example), then
-# python -m pipeline.notify              # sends one test email
-
-pytest -q                                # tests (starts a throwaway Postgres via Docker)
-python -m bench.chaos                    # kill workers at random, audit for lost/duplicated work
-python -m bench.load                     # 10,000 no-op jobs on 4 worker processes
+python -m pipeline.scheduler
+python -m pipeline.worker                # start as many as you like
 ```
 
-`TEST_DATABASE_URL` can point the tests at an existing database, but only one whose name
-contains `test`: the tests drop the whole schema.
+### Set up email alerts
 
-Useful queries:
+1. Copy `.env.example` to `.env` (ignored by git).
+2. Set `ALERT_EMAIL_FROM` and `ALERT_EMAIL_PASSWORD`. For Gmail, use an
+   [app password](https://myaccount.google.com/apppasswords), not your account password.
+3. Run `python -m pipeline.notify` to send a test email, then restart the workers.
+
+For Discord instead, set `DISCORD_WEBHOOK_URL`. A once-a-day Discord digest is optional:
+`python -m pipeline.scheduler --digest-hour-utc 13`.
+
+To run it on a server, see [DEPLOY.md](DEPLOY.md).
+
+## Operating it
 
 ```sql
-SELECT status, count(*) FROM jobs GROUP BY 1;
-SELECT company, title, url FROM intern_postings ORDER BY first_seen DESC LIMIT 20;
+SELECT * FROM queue_health;   -- one row: backlog, expired leases, dead jobs, recent failures
+SELECT * FROM job_counts;     -- jobs by kind and status
+SELECT * FROM dead_jobs;      -- what gave up, and its last error
 ```
 
-## How it fits together
+A failed job is retried after about 30s, 1m, 2m, then 4m (each randomised by 50% either way), and is
+dead-lettered after its fifth attempt.
 
-```
-companies.yaml --> enqueue_fetches --> [ jobs table ] <-- worker (claim / heartbeat / complete|fail)
-                                            ^                 |
-                                  reaper requeues             v
-                                  expired leases        handlers.fetch --> postings
-```
-
-- `pipeline/sources/` one adapter per ATS: `url(slug)` and a pure `parse(slug, json)`.
-- `pipeline/store.py` the upsert and the close-missing logic.
-- `pipeline/jobqueue.py` the queue. At-least-once delivery; every handler is idempotent.
-- `pipeline/worker.py` poll loop, heartbeat thread, reaper, graceful shutdown.
-- `pipeline/handlers.py` what each job `kind` does (fetch, alert, digest, noop).
-- `pipeline/scheduler.py` enqueues fetches, alerts and the optional digest using deterministic idempotency keys, so two schedulers are harmless.
-- `pipeline/alerts.py` sends new internships matching `profile.yaml`; postings found on a company's first fetch are skipped.
-- `pipeline/digest.py` builds and sends the daily message; `UNIQUE (digest_date)` keeps it to one a day.
-- `bench/` the chaos and load harnesses; results land in `bench/results/`.
-- `DECISIONS.md` design notes, written before the code they describe.
-
-## Numbers
+## Results
 
 Measured 2026-12-26 on one 20-CPU Windows 11 laptop, Postgres 16 in Docker on the same host.
-The load test runs no-op jobs, so it measures the queue, not job work.
+The load test runs no-op jobs, so it measures the queue, not fetching.
 
-| Metric | Value |
+| Test | Result |
 |---|---|
-| Companies tracked | 25 |
-| Postings ingested (first run, 2026-12-05) | 6,563 |
-| Jobs/sec, 10,000 no-op jobs on 4 workers | 845 |
-| p99 claim latency | 4.66 ms |
-| Chaos test, 1,000 jobs: worker kills / jobs lost | 29 / 0 |
-| Chaos test: duplicate executions / side effects applied | 22 / 1,000 |
+| 10,000 no-op jobs, 4 worker processes | 845 jobs/sec, p99 claim latency 4.66 ms |
+| 1,000 jobs while killing workers at random | 29 kills, 0 jobs lost |
+| Same run: repeated executions | 22 duplicates, each side effect still applied exactly once |
+
+Raw output is in [`bench/results/`](bench/results/). On 2026-12-31 the database held 6,323 open postings,
+149 of them internships.
+
+## Development
+
+```powershell
+pytest                       # starts a throwaway Postgres in Docker
+python -m bench.chaos        # kill workers at random, then audit for lost or repeated work
+python -m bench.load         # queue throughput and claim latency
+```
+
+`TEST_DATABASE_URL` can point the tests at an existing database, but only one whose name contains `test`:
+the tests drop the whole schema.
+
+| Path | What it does |
+|---|---|
+| [`pipeline/jobqueue.py`](pipeline/jobqueue.py) | Claim, heartbeat, complete, fail, reap |
+| [`pipeline/worker.py`](pipeline/worker.py), [`scheduler.py`](pipeline/scheduler.py) | The long-running processes |
+| [`pipeline/sources/`](pipeline/sources) | One adapter per job board |
+| [`pipeline/store.py`](pipeline/store.py) | Upsert and close-missing logic |
+| [`pipeline/alerts.py`](pipeline/alerts.py), [`notify.py`](pipeline/notify.py) | Matching and sending |
+| [`sql/`](sql) | Schema and health views, applied in filename order |
+| [`bench/`](bench), [`tests/`](tests) | Chaos test, load test and tests |
+| [DECISIONS.md](DECISIONS.md) | Design decisions and their reasons |
+
+## Limits
+
+- Only the companies listed, and only boards on Greenhouse, Lever or Ashby.
+- Matching is by title words. There is no location or degree-level filter beyond `exclude`.
+- A role that opens and closes while the pipeline is off is missed.
+- A company that lists nothing on its first fetch has its next batch treated as old news.
+- Finished jobs are never deleted, so the jobs table keeps growing.
+- Not deployed: it has only run on one laptop.
