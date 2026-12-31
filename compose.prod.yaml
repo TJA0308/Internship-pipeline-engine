@@ -8,6 +8,9 @@ x-app: &app
   environment:
     DATABASE_URL: postgresql://pipeline:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/pipeline
     DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+    ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+    ALERT_EMAIL_PASSWORD: ${ALERT_EMAIL_PASSWORD:-}
+    ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
   logging: &logging
     driver: json-file
     options: { max-size: "10m", max-file: "3" }

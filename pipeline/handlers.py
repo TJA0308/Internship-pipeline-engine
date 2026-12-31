@@ -22,7 +22,7 @@ from .config import Company
 from .digest import send_digest
 from .fetch import fetch_one
 from .jobqueue import Job
-from .notify import send_discord
+from .notify import email_settings, send_discord, send_email
 from .worker import Context
 
 log = logging.getLogger("handlers")
@@ -68,12 +68,17 @@ def handle_digest(job: Job, ctx: Context) -> None:
 
 
 def handle_alert(job: Job, ctx: Context) -> None:
-    """Send newly seen matching internships. Needs DISCORD_WEBHOOK_URL."""
+    """Send newly seen matching internships, by email if it is set up, else to Discord."""
+    email = email_settings()
     webhook = os.environ.get("DISCORD_WEBHOOK_URL")
-    if not webhook:
-        log.warning("DISCORD_WEBHOOK_URL is not set; skipping alerts")
+    if email:
+        # An email has no 2,000 character limit, so one can carry a long list.
+        count = send_alerts(ctx.conn, lambda m: send_email(email, m), load_profile(), max_chars=20_000)
+    elif webhook:
+        count = send_alerts(ctx.conn, lambda m: send_discord(webhook, m), load_profile())
+    else:
+        log.warning("neither email nor DISCORD_WEBHOOK_URL is set; skipping alerts")
         return
-    count = send_alerts(ctx.conn, lambda message: send_discord(webhook, message), load_profile())
     if count:
         log.info("alerted %d new internship(s)", count)
 

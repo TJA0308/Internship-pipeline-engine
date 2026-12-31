@@ -18,7 +18,7 @@ Public, keyless APIs only. No scraping, nothing behind a login.
 | Worker loop, fetch handler, fetch-all enqueuer | done |
 | Chaos test and load test (`bench/`) | done, results below |
 | Scheduler | run on the real boards |
-| Discord alerts for new matching internships, optional daily digest | built; Discord send not yet set up |
+| Email or Discord alerts for new matching internships, optional daily Discord digest | built; no real message sent yet |
 | Reminders, optional LLM tagging | planned |
 | Docker packaging for a server ([DEPLOY.md](DEPLOY.md)) | done, not yet deployed |
 | Queue-health views | planned |
@@ -45,6 +45,8 @@ python -m pipeline.alerts --days 2       # list new tech internships (filter: pr
 
 # Alerts, within about an hour of a posting appearing: create a Discord webhook and put it in .env as DISCORD_WEBHOOK_URL,
 # then restart the workers
+# Or by email: set ALERT_EMAIL_FROM and ALERT_EMAIL_PASSWORD in .env (see .env.example), then
+# python -m pipeline.notify              # sends one test email
 
 pytest -q                                # tests (starts a throwaway Postgres via Docker)
 python -m bench.chaos                    # kill workers at random, audit for lost/duplicated work

@@ -74,13 +74,15 @@ def open_matches(conn: psycopg.Connection, profile: Profile, *, unsent_only: boo
     return [m for m in (Match(*r) for r in conn.execute(query)) if profile.matches(m.title)]
 
 
-def send_alerts(conn: psycopg.Connection, send: Callable[[str], None], profile: Profile) -> int:
+def send_alerts(
+    conn: psycopg.Connection, send: Callable[[str], None], profile: Profile, max_chars: int = MAX_CHARS
+) -> int:
     """Send one message of not-yet-alerted matches. Returns how many it covered."""
     with conn.transaction():
         batch: list[Match] = []
         used = 80  # room for the heading
         for m in open_matches(conn, profile, unsent_only=True):
-            if used + len(m.line()) + 1 > MAX_CHARS:
+            if used + len(m.line()) + 1 > max_chars:
                 break
             batch.append(m)
             used += len(m.line()) + 1

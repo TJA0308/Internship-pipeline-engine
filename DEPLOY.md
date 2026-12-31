@@ -9,7 +9,7 @@ there, so queries stay local. Nothing needs an open inbound port besides SSH.
 git clone https://github.com/TJA0308/Internship-pipeline-engine.git
 cd Internship-pipeline-engine
 ( umask 077; echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env )
-nano .env        # optional: add DISCORD_WEBHOOK_URL=...
+nano .env        # optional: add the alert settings from .env.example
 docker compose -f compose.prod.yaml up -d --build
 ```
 
