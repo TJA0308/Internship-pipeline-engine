@@ -1,0 +1,25 @@
+# Which internship titles you get alerted about. Matched as whole words, ignoring case.
+# A title must be an internship, contain an `include` term and contain no `exclude` term.
+include:
+  - software
+  - developer
+  - engineer
+  - engineering
+  - machine learning
+  - data science
+  - data scientist
+  - data engineer
+  - research scientist
+  - applied scientist
+  - ai research
+  - security engineer
+  - enterprise security
+  - cybersecurity
+  - backend
+  - frontend
+  - full stack
+  - ios
+  - android
+
+# For example: phd, master's, high school
+exclude: []

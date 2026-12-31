@@ -33,6 +33,7 @@ from typing import Callable
 import psycopg
 
 from . import db, jobqueue
+from .env import load_env
 from .jobqueue import Job
 
 log = logging.getLogger("worker")
@@ -186,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--handlers", action="append", default=[], metavar="MODULE", help="extra module exposing HANDLERS")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
+    load_env()
 
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,

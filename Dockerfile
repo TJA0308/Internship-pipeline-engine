@@ -9,7 +9,7 @@ RUN pip install --no-cache-dir -r requirements-runtime.txt
 
 COPY pipeline/ pipeline/
 COPY sql/ sql/
-COPY companies.yaml .
+COPY companies.yaml profile.yaml ./
 
 RUN useradd --system --no-create-home app
 USER app

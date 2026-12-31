@@ -2,7 +2,7 @@
 
     python -m pipeline.enqueue_fetches
 
-Safe to run as often as you like. The idempotency key includes a 6-hour bucket, so running
+Safe to run as often as you like. The idempotency key includes a 1-hour bucket, so running
 this twice in the same window enqueues nothing the second time; the scheduler (Day 4) just
 calls enqueue_fetches() in a loop and relies on that.
 
@@ -22,7 +22,7 @@ import psycopg
 from . import db, jobqueue
 from .config import Company, load_companies
 
-BUCKET_HOURS = 6
+BUCKET_HOURS = 1
 STAGGER_SECONDS = 1.0
 
 

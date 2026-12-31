@@ -4,8 +4,9 @@
     python -m pipeline.scheduler --once       # a single tick, then exit
 
 A tick enqueues, idempotently:
-  * one fetch job per company per 6-hour bucket       key: fetch:{ats}:{slug}:{bucket}
-  * today's digest, once the digest hour has passed   key: digest:{YYYY-MM-DD}
+  * one fetch job per company per hour                 key: fetch:{ats}:{slug}:{hour}
+  * one alert job per 10 minutes                       key: alert:{time, to 10 minutes}
+  * today's digest, only with --digest-hour-utc        key: digest:{YYYY-MM-DD}
 
 Because every job has a deterministic idempotency key, the scheduler can be restarted, run
 twice by mistake, or run on two machines, and the queue still ends up with exactly one job
@@ -42,13 +43,16 @@ def tick(
     conn: psycopg.Connection,
     companies: list[Company],
     now: datetime | None = None,
-    digest_hour_utc: int = DIGEST_HOUR_UTC,
+    digest_hour_utc: int | None = DIGEST_HOUR_UTC,
 ) -> TickResult:
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     enqueued, skipped = enqueue_fetches(conn, companies, now)
 
+    slot = f"{now:%Y-%m-%dT%H}:{now.minute // 10}0"
+    jobqueue.enqueue(conn, "alert", {}, idempotency_key=f"alert:{slot}")
+
     digest_enqueued = False
-    if now.hour >= digest_hour_utc:
+    if digest_hour_utc is not None and now.hour >= digest_hour_utc:
         today = now.date().isoformat()
         job_id = jobqueue.enqueue(
             conn, "digest", {"date": today}, idempotency_key=f"digest:{today}", max_attempts=5
@@ -61,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--once", action="store_true", help="run one tick and exit")
     parser.add_argument("--interval", type=float, default=60.0, help="seconds between ticks")
-    parser.add_argument("--digest-hour-utc", type=int, default=DIGEST_HOUR_UTC)
+    parser.add_argument("--digest-hour-utc", type=int, help=f"also send a daily digest after this hour (e.g. {DIGEST_HOUR_UTC})")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s")

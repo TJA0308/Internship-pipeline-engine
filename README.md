@@ -17,7 +17,8 @@ Public, keyless APIs only. No scraping, nothing behind a login.
 | Job queue (`pipeline/jobqueue.py`, `sql/002_jobs.sql`) | done |
 | Worker loop, fetch handler, fetch-all enqueuer | done |
 | Chaos test and load test (`bench/`) | done, results below |
-| Scheduler and daily Discord digest | scheduler run on the real boards; Discord send not yet set up |
+| Scheduler | run on the real boards |
+| Discord alerts for new matching internships, optional daily digest | built; Discord send not yet set up |
 | Reminders, optional LLM tagging | planned |
 | Docker packaging for a server ([DEPLOY.md](DEPLOY.md)) | done, not yet deployed |
 | Queue-health views | planned |
@@ -37,13 +38,13 @@ docker compose up -d db          # Postgres on localhost:5433
 ```powershell
 python -m pipeline.fetch                 # one-off: fetch every company directly (no queue)
 
-python -m pipeline.enqueue_fetches       # enqueue one fetch job per company (idempotent per 6h bucket)
+python -m pipeline.enqueue_fetches       # enqueue one fetch job per company (idempotent per hour)
 python -m pipeline.worker                # run a worker; start several in separate terminals
-python -m pipeline.scheduler             # keeps fetches and the daily digest enqueued (idempotent)
-python -m pipeline.digest --hours 48     # preview the digest message; sends nothing
+python -m pipeline.scheduler             # keeps fetches and alerts enqueued (idempotent)
+python -m pipeline.alerts --days 2       # list new tech internships (filter: profile.yaml)
 
-# Discord digest: create a webhook in a channel, then
-$env:DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/..."   # before starting workers
+# Alerts, within about an hour of a posting appearing: create a Discord webhook and put it in .env as DISCORD_WEBHOOK_URL,
+# then restart the workers
 
 pytest -q                                # tests (starts a throwaway Postgres via Docker)
 python -m bench.chaos                    # kill workers at random, audit for lost/duplicated work
@@ -73,8 +74,9 @@ companies.yaml --> enqueue_fetches --> [ jobs table ] <-- worker (claim / heartb
 - `pipeline/store.py` the upsert and the close-missing logic.
 - `pipeline/jobqueue.py` the queue. At-least-once delivery; every handler is idempotent.
 - `pipeline/worker.py` poll loop, heartbeat thread, reaper, graceful shutdown.
-- `pipeline/handlers.py` what each job `kind` does (fetch, digest, noop).
-- `pipeline/scheduler.py` enqueues fetches and the digest using deterministic idempotency keys, so two schedulers are harmless.
+- `pipeline/handlers.py` what each job `kind` does (fetch, alert, digest, noop).
+- `pipeline/scheduler.py` enqueues fetches, alerts and the optional digest using deterministic idempotency keys, so two schedulers are harmless.
+- `pipeline/alerts.py` sends new internships matching `profile.yaml`; postings found on a company's first fetch are skipped.
 - `pipeline/digest.py` builds and sends the daily message; `UNIQUE (digest_date)` keeps it to one a day.
 - `bench/` the chaos and load harnesses; results land in `bench/results/`.
 - `DECISIONS.md` design notes, written before the code they describe.

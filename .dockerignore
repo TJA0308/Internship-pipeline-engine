@@ -4,4 +4,5 @@
 !pipeline/
 !sql/
 !companies.yaml
+!profile.yaml
 **/__pycache__

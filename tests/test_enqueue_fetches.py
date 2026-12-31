@@ -16,11 +16,10 @@ COMPANIES = [
 ]
 
 
-def test_bucket_is_six_hours_in_utc():
+def test_bucket_is_one_hour_in_utc():
     assert bucket(datetime(2026, 12, 8, 0, 0, tzinfo=timezone.utc)) == "2026-12-08T00"
-    assert bucket(datetime(2026, 12, 8, 5, 59, tzinfo=timezone.utc)) == "2026-12-08T00"
-    assert bucket(datetime(2026, 12, 8, 6, 0, tzinfo=timezone.utc)) == "2026-12-08T06"
-    assert bucket(datetime(2026, 12, 8, 23, 59, tzinfo=timezone.utc)) == "2026-12-08T18"
+    assert bucket(datetime(2026, 12, 8, 5, 59, tzinfo=timezone.utc)) == "2026-12-08T05"
+    assert bucket(datetime(2026, 12, 8, 23, 59, tzinfo=timezone.utc)) == "2026-12-08T23"
 
 
 def test_bucket_converts_to_utc_first():
@@ -29,7 +28,7 @@ def test_bucket_converts_to_utc_first():
 
 
 def test_key_names_ats_slug_and_bucket():
-    assert idempotency_key(COMPANIES[0], NOW) == "fetch:greenhouse:a:2026-12-08T06"
+    assert idempotency_key(COMPANIES[0], NOW) == "fetch:greenhouse:a:2026-12-08T07"
 
 
 def test_enqueues_one_job_per_company(conn):
@@ -40,7 +39,7 @@ def test_enqueues_one_job_per_company(conn):
 
 def test_running_twice_in_one_bucket_creates_no_duplicates(conn):
     enqueue_fetches(conn, COMPANIES, now=NOW)
-    assert enqueue_fetches(conn, COMPANIES, now=NOW + timedelta(hours=2)) == (0, 5)
+    assert enqueue_fetches(conn, COMPANIES, now=NOW + timedelta(minutes=20)) == (0, 5)
     assert conn.execute("SELECT count(*) FROM jobs").fetchone()[0] == 5
 
 
