@@ -1,5 +1,5 @@
 # Company list is config, not code. Every slug below was checked against the
-# live public API (HTTP 200) on 2026-12-05. Add more as you find them:
+# live public API (HTTP 200) on 2026-12-05, or 2027-01-01 for later additions. Add more as you find them:
 #   greenhouse: slug in boards.greenhouse.io/<slug>
 #   lever:      slug in jobs.lever.co/<slug>
 #   ashby:      slug in jobs.ashbyhq.com/<slug>
@@ -20,9 +20,40 @@ companies:
   - {name: Vercel,     ats: greenhouse, slug: vercel}
   - {name: Airbnb,     ats: greenhouse, slug: airbnb}
   - {name: Duolingo,   ats: greenhouse, slug: duolingo}
+  - {name: Anduril,               ats: greenhouse, slug: andurilindustries}
+  - {name: Waymo,                 ats: greenhouse, slug: waymo}
+  - {name: Rocket Lab,            ats: greenhouse, slug: rocketlab}
+  - {name: Neuralink,             ats: greenhouse, slug: neuralink}
+  - {name: Astranis,              ats: greenhouse, slug: astranis}
+  - {name: Lucid Motors,          ats: greenhouse, slug: lucidmotors}
+  - {name: Pinterest,             ats: greenhouse, slug: pinterest}
+  - {name: SpaceX,                ats: greenhouse, slug: spacex}
+  - {name: Lyft,                  ats: greenhouse, slug: lyft}
+  - {name: Motional,              ats: greenhouse, slug: motional}
+  - {name: Verkada,               ats: greenhouse, slug: verkada}
+  - {name: Figure,                ats: greenhouse, slug: figureai}
+  - {name: DoorDash,              ats: greenhouse, slug: doordashusa}
+  - {name: Jump Trading,          ats: greenhouse, slug: jumptrading}
+  - {name: Point72,               ats: greenhouse, slug: point72}
+  - {name: Roblox,                ats: greenhouse, slug: roblox}
+  - {name: Instacart,             ats: greenhouse, slug: instacart}
+  - {name: Asana,                 ats: greenhouse, slug: asana}
+  - {name: Hudson River Trading,  ats: greenhouse, slug: wehrtyou}
+  - {name: Epic Games,            ats: greenhouse, slug: epicgames}
+  - {name: Riot Games,            ats: greenhouse, slug: riotgames}
+  - {name: Datadog,               ats: greenhouse, slug: datadog}
+  - {name: Affirm,                ats: greenhouse, slug: affirm}
+  - {name: DRW,                   ats: greenhouse, slug: drweng}
+  - {name: Appian,                ats: greenhouse, slug: appian}
+  - {name: MongoDB,               ats: greenhouse, slug: mongodb}
+  - {name: Samsara,               ats: greenhouse, slug: samsara}
+  - {name: Nuro,                  ats: greenhouse, slug: nuro}
+  - {name: IMC,                   ats: greenhouse, slug: imc}
+  - {name: Pure Storage,          ats: greenhouse, slug: purestorage}
   # Lever
   - {name: Palantir,   ats: lever, slug: palantir}
   - {name: Spotify,    ats: lever, slug: spotify}
+  - {name: Zoox,                  ats: lever, slug: zoox}
   # Ashby
   - {name: Linear,     ats: ashby, slug: linear}
   - {name: Ramp,       ats: ashby, slug: ramp}
@@ -32,3 +63,7 @@ companies:
   - {name: Replit,     ats: ashby, slug: replit}
   - {name: Supabase,   ats: ashby, slug: supabase}
   - {name: Perplexity, ats: ashby, slug: perplexity}
+  - {name: Skydio,                ats: ashby, slug: skydio}
+  - {name: Snowflake,             ats: ashby, slug: snowflake}
+  - {name: Sierra,                ats: ashby, slug: sierra}
+  - {name: Benchling,             ats: ashby, slug: benchling}

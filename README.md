@@ -4,11 +4,13 @@
 ![python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![postgres](https://img.shields.io/badge/postgres-16-blue)
 
-Watches 25 company job boards and emails you new tech internships with their apply links. Underneath is a
+Watches 60 company job boards, emails you new tech internships with their apply links, and gives you a
+local page to browse them and track what you applied to. Underneath is a
 job queue written from scratch on Postgres: `SELECT ... FOR UPDATE SKIP LOCKED`, leases and heartbeats,
 retries with backoff, a dead-letter state, and a reaper for crashed workers.
 
-**Contents:** [How it works](#how-it-works) · [Alerts](#alerts) · [Quick start](#quick-start) ·
+**Contents:** [How it works](#how-it-works) · [Alerts](#alerts) ·
+[Browse and track](#browse-and-track-applications) · [Quick start](#quick-start) ·
 [Operating it](#operating-it) · [Results](#results) · [Limits](#limits)
 
 ## How it works
@@ -20,6 +22,8 @@ flowchart LR
     W -- fetch --> B[Greenhouse, Lever,<br>Ashby APIs]
     W -- upsert --> P[(postings)]
     W -- alert --> M[Email or Discord]
+    P --> U[local web page]
+    U -- applied ticks --> A[(applications)]
 ```
 
 1. The **scheduler** enqueues one fetch per company per hour and one alert job every 10 minutes. Each job
@@ -29,6 +33,7 @@ flowchart LR
 3. A **fetch** upserts on `(source, external_id)` and marks roles that left the board as closed. An empty
    board closes only roles unseen for 7 days, so one bad response cannot close everything.
 4. An **alert** job sends matching roles not sent before.
+5. The **web page** lists open matches from the database and saves the ones you tick as applied.
 
 Delivery is **at-least-once**, and every handler is written to be safe to run twice.
 
@@ -38,9 +43,9 @@ Public, keyless job-board APIs only. No scraping, nothing behind a login.
 
 | Board | Companies |
 |---|---|
-| Greenhouse (15) | Anthropic, Stripe, Databricks, Figma, Discord, Robinhood, Coinbase, Reddit, Scale AI, Brex, GitLab, Cloudflare, Vercel, Airbnb, Duolingo |
-| Lever (2) | Palantir, Spotify |
-| Ashby (8) | Linear, Ramp, Notion, OpenAI, Vanta, Replit, Supabase, Perplexity |
+| Greenhouse (45) | Anthropic, Stripe, Databricks, Figma, Discord, Robinhood, Coinbase, Reddit, Scale AI, Brex, GitLab, Cloudflare, Vercel, Airbnb, Duolingo, Anduril, Waymo, Rocket Lab, Neuralink, Astranis, Lucid Motors, Pinterest, SpaceX, Lyft, Motional, Verkada, Figure, DoorDash, Jump Trading, Point72, Roblox, Instacart, Asana, Hudson River Trading, Epic Games, Riot Games, Datadog, Affirm, DRW, Appian, MongoDB, Samsara, Nuro, IMC, Pure Storage |
+| Lever (3) | Palantir, Spotify, Zoox |
+| Ashby (12) | Linear, Ramp, Notion, OpenAI, Vanta, Replit, Supabase, Perplexity, Skydio, Snowflake, Sierra, Benchling |
 
 Companies are configuration: edit [`companies.yaml`](companies.yaml). Requests from each worker are limited
 to one per second per host.
@@ -67,6 +72,14 @@ Subject: 2 new tech internships
 
 To browse instead of waiting, `python -m pipeline.alerts` lists every open match with its link, and
 `--days 2` narrows it to recent ones.
+
+## Browse and track applications
+
+`python -m pipeline.web --open` opens **<http://localhost:8777>**: every open match with its apply
+link, search and a company filter. Tick a role once you have applied and pick the recruiting term. It
+then moves to the Applied view, and stays there after the posting closes.
+
+The link works only on the computer running the program, and only while it runs.
 
 ## Quick start
 
@@ -123,6 +136,7 @@ The load test runs no-op jobs, so it measures the queue, not fetching.
 
 Raw output is in [`bench/results/`](bench/results/). On 2026-12-31 the database held 6,323 open postings,
 149 of them internships.
+On 2027-01-01, with 60 companies, it held 19,952 open postings, 326 of them matching internships.
 
 ## Development
 
@@ -139,6 +153,7 @@ the tests drop the whole schema.
 |---|---|
 | [`pipeline/jobqueue.py`](pipeline/jobqueue.py) | Claim, heartbeat, complete, fail, reap |
 | [`pipeline/worker.py`](pipeline/worker.py), [`scheduler.py`](pipeline/scheduler.py) | The long-running processes |
+| [`pipeline/web.py`](pipeline/web.py) | The local page and applied tracking |
 | [`pipeline/sources/`](pipeline/sources) | One adapter per job board |
 | [`pipeline/store.py`](pipeline/store.py) | Upsert and close-missing logic |
 | [`pipeline/alerts.py`](pipeline/alerts.py), [`notify.py`](pipeline/notify.py) | Matching and sending |
@@ -151,6 +166,7 @@ the tests drop the whole schema.
 - Only the companies listed, and only boards on Greenhouse, Lever or Ashby.
 - Matching is by title words. There is no location or degree-level filter beyond `exclude`.
 - A role that opens and closes while the pipeline is off is missed.
+- The web page has no login, so it only accepts connections from the computer it runs on.
 - A company that lists nothing on its first fetch has its next batch treated as old news.
 - Finished jobs are never deleted, so the jobs table keeps growing.
 - Not deployed: it has only run on one laptop.
